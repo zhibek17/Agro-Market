@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+
+{% block title %}Сравнение регионов - AgroMarket Analytics{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-filter me-2"></i>Настройки сравнения</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label class="form-label">Продукт</label>
+                        <select class="form-select" id="productSelect">
+                            <option value="">Загрузка...</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Регион 1</label>
+                        <select class="form-select" id="region1Select">
+                            <option value="">Выберите регион</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Регион 2</label>
+                        <select class="form-select" id="region2Select">
+                            <option value="">Выберите регион</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3" onclick="loadComparison()">
+                    <i class="fas fa-balance-scale me-2"></i>Сравнить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Сравнение цен по регионам</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="comparisonChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0" id="region1Title">Регион 1</h5>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <tr>
+                        <td><strong>Средняя цена:</strong></td>
+                        <td id="region1Avg">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Минимум:</strong></td>
+                        <td id="region1Min">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Максимум:</strong></td>
+                        <td id="region1Max">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Записей:</strong></td>
+                        <td id="region1Count">-</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0" id="region2Title">Регион 2</h5>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <tr>
+                        <td><strong>Средняя цена:</strong></td>
+                        <td id="region2Avg">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Минимум:</strong></td>
+                        <td id="region2Min">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Максимум:</strong></td>
+                        <td id="region2Max">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Записей:</strong></td>
+                        <td id="region2Count">-</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let comparisonChart = null;
+
+document.addEventListener('DOMContentLoaded', async function() {
+    try {
+        const productsRes = await fetch('/api/products/');
+        const products = await productsRes.json();
+        document.getElementById('productSelect').innerHTML = 
+            '<option value="">Выберите продукт</option>' + 
+            products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        
+        const regionsRes = await fetch('/api/regions/');
+        const regions = await regionsRes.json();
+        const regionOptions = regions.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+        document.getElementById('region1Select').innerHTML = '<option value="">Выберите регион</option>' + regionOptions;
+        document.getElementById('region2Select').innerHTML = '<option value="">Выберите регион</option>' + regionOptions;
+    } catch(e) {
+        console.error('Load error:', e);
+    }
+});
+
+async function loadComparison() {
+    const productId = document.getElementById('productSelect').value;
+    const region1Id = document.getElementById('region1Select').value;
+    const region2Id = document.getElementById('region2Select').value;
+    
+    if (!productId || !region1Id || !region2Id) {
+        alert('Заполните все поля');
+        return;
+    }
+    
+    if (region1Id === region2Id) {
+        alert('Выберите разные регионы');
+        return;
+    }
+    
+    try {
+        const [res1, res2] = await Promise.all([
+            fetch(`/api/prices/?product=${productId}&region=${region1Id}`),
+            fetch(`/api/prices/?product=${productId}&region=${region2Id}`)
+        ]);
+        
+        const data1 = await res1.json();
+        const data2 = await res2.json();
+        
+        // Get region names
+        const regionsRes = await fetch('/api/regions/');
+        const regions = await regionsRes.json();
+        const region1Name = regions.find(r => r.id == region1Id)?.name || 'Регион 1';
+        const region2Name = regions.find(r => r.id == region2Id)?.name || 'Регион 2';
+        
+        document.getElementById('region1Title').textContent = region1Name;
+        document.getElementById('region2Title').textContent = region2Name;
+        
+        // Process data
+        const processData = (data) => {
+            data.sort((a, b) => new Date(a.date) - new Date(b.date));
+            const dates = data.map(x => x.date);
+            const prices = data.map(x => parseFloat(x.price));
+            const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
+            const min = Math.min(...prices);
+            const max = Math.max(...prices);
+            return { dates, prices, avg, min, max, count: data.length };
+        };
+        
+        const proc1 = processData(data1);
+        const proc2 = processData(data2);
+        
+        // Update stats
+        document.getElementById('region1Avg').textContent = proc1.avg.toFixed(2) + ' сом';
+        document.getElementById('region1Min').textContent = proc1.min.toFixed(2) + ' сом';
+        document.getElementById('region1Max').textContent = proc1.max.toFixed(2) + ' сом';
+        document.getElementById('region1Count').textContent = proc1.count;
+        
+        document.getElementById('region2Avg').textContent = proc2.avg.toFixed(2) + ' сом';
+        document.getElementById('region2Min').textContent = proc2.min.toFixed(2) + ' сом';
+        document.getElementById('region2Max').textContent = proc2.max.toFixed(2) + ' сом';
+        document.getElementById('region2Count').textContent = proc2.count;
+        
+        // Chart - combine dates
+        const allDates = [...new Set([...proc1.dates, ...proc2.dates])].sort();
+        
+        const mapData = (dates, data) => {
+            const map = {};
+            data.forEach((item, idx) => {
+                map[item.date] = parseFloat(item.price);
+            });
+            return dates.map(d => map[d] || null);
+        };
+        
+        if (comparisonChart) comparisonChart.destroy();
+        comparisonChart = new Chart(document.getElementById('comparisonChart'), {
+            type: 'line',
+            data: {
+                labels: allDates,
+                datasets: [
+                    {
+                        label: region1Name,
+                        data: mapData(allDates, data1),
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4
+                    },
+                    {
+                        label: region2Name,
+                        data: mapData(allDates, data2),
+                        borderColor: '#ef4444',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { display: true }
+                }
+            }
+        });
+        
+    } catch(e) {
+        console.error('Comparison error:', e);
+        alert('Ошибка загрузки данных');
+    }
+}
+</script>
+{% endblock %}
+

@@ -1,0 +1,299 @@
+{% extends 'base.html' %}
+
+{% block title %}Влияние погоды на цены - AgroMarket Analytics{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-filter me-2"></i>Фильтры</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label class="form-label">Продукт</label>
+                        <select class="form-select" id="productSelect">
+                            <option value="">Загрузка...</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Регион</label>
+                        <select class="form-select" id="regionSelect">
+                            <option value="">Все регионы</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Параметр погоды</label>
+                        <select class="form-select" id="weatherParam">
+                            <option value="temperature" selected>Температура</option>
+                            <option value="precipitation">Осадки</option>
+                            <option value="humidity">Влажность</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3" onclick="loadWeatherImpact()">
+                    <i class="fas fa-cloud-sun me-2"></i>Анализировать
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Корреляция: Погода vs Цены</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="correlationChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-thermometer-half me-2"></i>Погодные данные</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="weatherChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Цены</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i>Статистика корреляции</h5>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <tr>
+                        <td><strong>Коэффициент корреляции:</strong></td>
+                        <td id="correlationCoeff">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Интерпретация:</strong></td>
+                        <td id="correlationInterp">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Средняя температура:</strong></td>
+                        <td id="avgWeather">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Средняя цена:</strong></td>
+                        <td id="avgPrice">-</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let correlationChart = null;
+let weatherChart = null;
+let priceChart = null;
+
+document.addEventListener('DOMContentLoaded', async function() {
+    try {
+        const productsRes = await fetch('/api/products/');
+        const products = await productsRes.json();
+        document.getElementById('productSelect').innerHTML = 
+            '<option value="">Выберите продукт</option>' + 
+            products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        
+        const regionsRes = await fetch('/api/regions/');
+        const regions = await regionsRes.json();
+        document.getElementById('regionSelect').innerHTML = 
+            '<option value="">Все регионы</option>' + 
+            regions.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    } catch(e) {
+        console.error('Load error:', e);
+    }
+});
+
+async function loadWeatherImpact() {
+    const productId = document.getElementById('productSelect').value;
+    const regionId = document.getElementById('regionSelect').value;
+    const weatherParam = document.getElementById('weatherParam').value;
+    
+    if (!productId) {
+        alert('Выберите продукт');
+        return;
+    }
+    
+    try {
+        // Load prices
+        let priceUrl = `/api/prices/?product=${productId}`;
+        if (regionId) priceUrl += `&region=${regionId}`;
+        const pricesRes = await fetch(priceUrl);
+        const pricesData = await pricesRes.json();
+        
+        // Load weather
+        let weatherUrl = '/api/weather/';
+        if (regionId) weatherUrl += `?region=${regionId}`;
+        const weatherRes = await fetch(weatherUrl);
+        const weatherData = await weatherRes.json();
+        
+        // Match by date and region
+        const matched = [];
+        pricesData.forEach(price => {
+            const weather = weatherData.find(w => 
+                w.date === price.date && 
+                (!regionId || w.region === parseInt(regionId))
+            );
+            if (weather) {
+                matched.push({
+                    date: price.date,
+                    price: parseFloat(price.price),
+                    weather: parseFloat(weather[weatherParam])
+                });
+            }
+        });
+        
+        if (matched.length === 0) {
+            alert('Нет совпадающих данных по датам');
+            return;
+        }
+        
+        matched.sort((a, b) => new Date(a.date) - new Date(b.date));
+        
+        // Calculate correlation
+        const prices = matched.map(m => m.price);
+        const weathers = matched.map(m => m.weather);
+        const correlation = calculateCorrelation(prices, weathers);
+        
+        document.getElementById('correlationCoeff').textContent = correlation.toFixed(3);
+        let interp = '';
+        if (Math.abs(correlation) < 0.1) interp = 'Очень слабая связь';
+        else if (Math.abs(correlation) < 0.3) interp = 'Слабая связь';
+        else if (Math.abs(correlation) < 0.5) interp = 'Умеренная связь';
+        else if (Math.abs(correlation) < 0.7) interp = 'Сильная связь';
+        else interp = 'Очень сильная связь';
+        
+        if (correlation > 0) interp += ' (прямая)';
+        else interp += ' (обратная)';
+        
+        document.getElementById('correlationInterp').textContent = interp;
+        
+        const avgWeather = weathers.reduce((a, b) => a + b, 0) / weathers.length;
+        const avgPrice = prices.reduce((a, b) => a + b, 0) / prices.length;
+        
+        document.getElementById('avgWeather').textContent = avgWeather.toFixed(2);
+        document.getElementById('avgPrice').textContent = avgPrice.toFixed(2) + ' сом';
+        
+        // Correlation Chart
+        if (correlationChart) correlationChart.destroy();
+        correlationChart = new Chart(document.getElementById('correlationChart'), {
+            type: 'scatter',
+            data: {
+                datasets: [{
+                    label: 'Погода vs Цена',
+                    data: matched.map(m => ({x: m.weather, y: m.price})),
+                    backgroundColor: 'rgba(59, 130, 246, 0.5)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: weatherParam === 'temperature' ? 'Температура (°C)' : 
+                                  weatherParam === 'precipitation' ? 'Осадки (мм)' : 'Влажность (%)'
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Цена (сом)'
+                        }
+                    }
+                }
+            }
+        });
+        
+        // Weather Chart
+        const dates = matched.map(m => m.date);
+        if (weatherChart) weatherChart.destroy();
+        weatherChart = new Chart(document.getElementById('weatherChart'), {
+            type: 'line',
+            data: {
+                labels: dates,
+                datasets: [{
+                    label: weatherParam === 'temperature' ? 'Температура (°C)' : 
+                           weatherParam === 'precipitation' ? 'Осадки (мм)' : 'Влажность (%)',
+                    data: weathers,
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true
+            }
+        });
+        
+        // Price Chart
+        if (priceChart) priceChart.destroy();
+        priceChart = new Chart(document.getElementById('priceChart'), {
+            type: 'line',
+            data: {
+                labels: dates,
+                datasets: [{
+                    label: 'Цена (сом)',
+                    data: prices,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true
+            }
+        });
+        
+    } catch(e) {
+        console.error('Weather impact error:', e);
+        alert('Ошибка загрузки данных');
+    }
+}
+
+function calculateCorrelation(x, y) {
+    const n = x.length;
+    const sumX = x.reduce((a, b) => a + b, 0);
+    const sumY = y.reduce((a, b) => a + b, 0);
+    const sumXY = x.reduce((sum, xi, i) => sum + xi * y[i], 0);
+    const sumX2 = x.reduce((sum, xi) => sum + xi * xi, 0);
+    const sumY2 = y.reduce((sum, yi) => sum + yi * yi, 0);
+    
+    const numerator = n * sumXY - sumX * sumY;
+    const denominator = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
+    
+    return denominator === 0 ? 0 : numerator / denominator;
+}
+</script>
+{% endblock %}
+

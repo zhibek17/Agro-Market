@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AgroMarket Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f7;
+            margin: 0;
+            padding: 20px;
+        }
+        .title {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 30px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 14px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        canvas {
+            width: 100% !important;
+            height: 300px !important;
+        }
+    </style>
+</head>
+<body>
+
+<div class="title">📊 AgroMarket Analytics – Dashboard</div>
+
+<div class="grid">
+
+    <div class="card">
+        <h3>Температура по датам</h3>
+        <canvas id="tempChart"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>Осадки</h3>
+        <canvas id="precChart"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>Логистика – стоимость</h3>
+        <canvas id="logChart"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>Курс валют</h3>
+        <canvas id="curChart"></canvas>
+    </div>
+
+</div>
+
+<script>
+
+async function loadData() {
+    // Берем данные сразу из CSV через API (?source=csv)
+    let res = await fetch("/api/dashboard/summary/?source=csv");
+    let data = await res.json();
+
+    // ----------------------------- WEATHER -----------------------------
+    let weather = data.weather;
+
+    let dates = weather.map(x => x.date);
+    let temps = weather.map(x => x.temperature);
+    let precs = weather.map(x => x.precipitation);
+
+    // Температура
+    new Chart(document.getElementById("tempChart"), {
+        type: "line",
+        data: {
+            labels: dates,
+            datasets: [{
+                label: "Temperature (°C)",
+                data: temps,
+                borderColor: "red",
+                borderWidth: 2,
+                fill: false,
+            }]
+        }
+    });
+
+    // Осадки
+    new Chart(document.getElementById("precChart"), {
+        type: "bar",
+        data: {
+            labels: dates,
+            datasets: [{
+                label: "Precipitation (mm)",
+                data: precs,
+                backgroundColor: "blue"
+            }]
+        }
+    });
+
+    // ----------------------------- LOGISTICS -----------------------------
+    let logistics = data.logistics;
+
+    new Chart(document.getElementById("logChart"), {
+        type: "bar",
+        data: {
+            labels: logistics.map(x => x.date),
+            datasets: [{
+                label: "Logistics Cost (KGS)",
+                data: logistics.map(x => x.cost),
+                backgroundColor: "green"
+            }]
+        }
+    });
+
+    // ----------------------------- CURRENCY -----------------------------
+    let cur = data.currency;
+
+    new Chart(document.getElementById("curChart"), {
+        type: "line",
+        data: {
+            labels: cur.map(x => x.date),
+            datasets: [{
+                label: "USD rate",
+                data: cur.map(x => x.usd),
+                borderColor: "purple",
+                borderWidth: 2
+            }]
+        }
+    });
+
+}
+
+loadData();
+
+</script>
+
+</body>
+</html>

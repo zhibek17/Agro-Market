@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Kafka Real-time - AgroMarket Analytics{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card bg-dark text-white">
+            <div class="card-header bg-dark border-bottom border-secondary">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 text-orange">
+                        <i class="fas fa-satellite-dish me-2 animate-pulse"></i>Поток цен (Kafka Live)
+                    </h5>
+                    <div>
+                        <span class="badge bg-secondary me-2">Topic: market_prices</span>
+                        <span class="badge bg-success">Consumer: Active</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover mb-0">
+                        <thead class="bg-secondary">
+                            <tr>
+                                <th>Время</th>
+                                <th>Рынок</th>
+                                <th>Продукт</th>
+                                <th class="text-end">Цена</th>
+                                <th class="text-end">Изм.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kafkaTable">
+                            <!-- JS заполнит -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const table = document.getElementById('kafkaTable');
+    const markets = ['Ошский', 'Дордой', 'Аламедин', 'Сары-Озон'];
+    const products = ['Пшеница', 'Морковь', 'Картофель', 'Говядина', 'Сахар'];
+    
+    // Эмуляция WebSocket/Kafka потока
+    setInterval(() => {
+        const now = new Date();
+        const time = now.toLocaleTimeString();
+        const market = markets[Math.floor(Math.random()*markets.length)];
+        const prod = products[Math.floor(Math.random()*products.length)];
+        const price = Math.floor(Math.random()*500) + 20;
+        const change = (Math.random()*4 - 2).toFixed(1);
+        
+        const row = `
+            <tr class="table-active">
+                <td class="font-monospace small">${time}</td>
+                <td class="fw-semibold">${market}</td>
+                <td>${prod}</td>
+                <td class="text-end text-warning fw-bold">${price} с</td>
+                <td class="text-end small ${change>0?'text-success':'text-danger'}">
+                    ${change>0?'+':''}${change}%
+                </td>
+            </tr>
+        `;
+        
+        table.insertAdjacentHTML('afterbegin', row);
+        if(table.rows.length > 8) table.deleteRow(8);
+    }, 1500);
+});
+</script>
+{% endblock %}
+

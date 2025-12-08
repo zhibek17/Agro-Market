@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>AgroMarket Analytics | Platform</title>
+    <!-- Tailwind CSS & Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .nav-item { transition: 0.2s; border-radius: 8px; margin-bottom: 4px; }
+        .nav-item:hover { background-color: #374151; color: white; }
+        .active-link { background-color: #3b82f6; color: white; font-weight: bold; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 20px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- 1. SIDEBAR (Боковое меню) -->
+    <aside class="w-64 bg-slate-900 text-slate-300 flex flex-col shadow-2xl">
+        <div class="h-16 flex items-center px-6 bg-slate-950">
+            <i class="fas fa-tractor text-blue-500 text-xl mr-3"></i>
+            <span class="text-white font-bold tracking-wider">AgroAnalytics</span>
+        </div>
+
+        <nav class="flex-1 px-4 py-6 overflow-y-auto">
+            <p class="text-xs uppercase font-bold text-slate-500 mb-2">Главная</p>
+            <a href="/" class="nav-item flex items-center px-4 py-3 text-sm {% if page == 'home' %}active-link{% endif %}">
+                <i class="fas fa-chart-line w-6"></i> Обзор рынка
+            </a>
+
+            <p class="text-xs uppercase font-bold text-slate-500 mt-6 mb-2">Продукты</p>
+            <a href="/category/Овощи" class="nav-item flex items-center px-4 py-3 text-sm {% if cat_filter == 'Овощи' %}bg-slate-800{% endif %}">
+                <i class="fas fa-carrot w-6"></i> Овощи
+            </a>
+            <a href="/category/Фрукты" class="nav-item flex items-center px-4 py-3 text-sm {% if cat_filter == 'Фрукты' %}bg-slate-800{% endif %}">
+                <i class="fas fa-apple-alt w-6"></i> Фрукты
+            </a>
+            <a href="/category/Мясо" class="nav-item flex items-center px-4 py-3 text-sm {% if cat_filter == 'Мясо' %}bg-slate-800{% endif %}">
+                <i class="fas fa-drumstick-bite w-6"></i> Мясо / Молоко
+            </a>
+
+            <p class="text-xs uppercase font-bold text-slate-500 mt-6 mb-2">Big Data</p>
+            <a href="/ml/" class="nav-item flex items-center px-4 py-3 text-sm {% if page == 'ml' %}active-link bg-purple-600{% endif %}">
+                <i class="fas fa-brain w-6 text-purple-400"></i> Spark ML Прогноз
+            </a>
+            <a href="/realtime/" class="nav-item flex items-center px-4 py-3 text-sm {% if page == 'realtime' %}active-link bg-orange-600{% endif %}">
+                <i class="fas fa-bolt w-6 text-orange-400"></i> Kafka Real-time
+            </a>
+        </nav>
+
+        <div class="p-4 bg-slate-800 border-t border-slate-700">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center font-bold text-white">A</div>
+                <div class="text-sm">
+                    <p class="text-white font-semibold">Администратор</p>
+                    <p class="text-xs text-slate-400">Минсельхоз КР</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 2. MAIN CONTENT (Правая часть) -->
+    <main class="flex-1 flex flex-col h-full overflow-hidden">
+
+        <!-- HEADER -->
+        <header class="h-16 bg-white border-b flex items-center justify-between px-8">
+            <h2 class="text-xl font-bold text-gray-800 flex items-center">
+                {% if page == 'home' %} 📊 Дашборд {% elif page == 'ml' %} 🤖 Spark ML Models {% elif page == 'realtime' %} 🔄 Kafka Stream {% else %} 📦 Категория: {{ cat_filter }} {% endif %}
+            </h2>
+            <div class="flex items-center gap-4">
+                <input type="text" placeholder="🔍 Поиск по рынкам..." class="bg-gray-100 border border-transparent focus:bg-white focus:border-blue-500 px-4 py-1.5 rounded-full text-sm outline-none transition w-64">
+                <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-md text-sm font-semibold shadow-sm transition">Экспорт PDF</button>
+            </div>
+        </header>
+
+        <!-- SCROLLABLE AREA -->
+        <div class="flex-1 overflow-y-auto p-8">
+
+            {% if page == 'home' or page == 'category' %}
+            <!-- --- 🟢 БЛОК: ОБЗОР РЫНКА (HOME) --- -->
+
+            <!-- МЕТРИКИ KPI -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <!-- Ср. Цена -->
+                <div class="card border-l-4 border-blue-500">
+                    <p class="text-gray-400 text-xs font-bold uppercase">Средняя цена (Нац.)</p>
+                    <h3 class="text-2xl font-bold mt-1 text-gray-800" id="kpiAvg">0 cом</h3>
+                    <p class="text-xs text-gray-400 mt-2">По всем рынкам страны</p>
+                </div>
+                <!-- Инфляция -->
+                <div class="card border-l-4 border-red-500">
+                    <p class="text-gray-400 text-xs font-bold uppercase">Инфляция (Мес)</p>
+                    <h3 class="text-2xl font-bold mt-1 text-red-600">▲ 4.2%</h3>
+                    <p class="text-xs text-gray-400 mt-2">Выше нормы (ЦБ)</p>
+                </div>
+                 <!-- Прогноз -->
+                 <div class="card border-l-4 border-green-500">
+                    <p class="text-gray-400 text-xs font-bold uppercase">Прогноз на завтра</p>
+                    <h3 class="text-2xl font-bold mt-1 text-green-600">▼ Стабильно</h3>
+                    <p class="text-xs text-gray-400 mt-2">Точность ML: 94%</p>
+                </div>
+                 <!-- Дата -->
+                 <div class="card border-l-4 border-purple-500">
+                    <p class="text-gray-400 text-xs font-bold uppercase">Последнее обновление</p>
+                    <h3 class="text-xl font-bold mt-1 text-purple-600" id="kpiTime">12:45</h3>
+                    <p class="text-xs text-gray-400 mt-2">Kafka Consumer Active</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <!-- ГРАФИК (ЛЕВЫЙ) -->
+                <div class="card lg:col-span-2">
+                    <h3 class="font-bold text-lg mb-4">📈 Динамика цен по месяцам</h3>
+                    <div class="h-64"><canvas id="mainChart"></canvas></div>
+                </div>
+
+                <!-- ТОП РОСТА/ПАДЕНИЯ (ПРАВЫЙ) -->
+                <div class="card">
+                    <h3 class="font-bold text-lg mb-4">🔥 Волатильность (24ч)</h3>
+                    <div class="space-y-4">
+                        <div id="growList" class="space-y-2"></div>
+                        <hr class="border-gray-100">
+                        <div id="lossList" class="space-y-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            {% elif page == 'ml' %}
+            <!-- --- 🟣 БЛОК: SPARK ML --- -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="card border-l-4 border-purple-500">
+                    <div class="flex justify-between">
+                         <h3 class="font-bold">Модель регрессии</h3>
+                         <span class="bg-purple-100 text-purple-700 text-xs px-2 py-1 rounded">RandomForestRegressor</span>
+                    </div>
+                    <div class="mt-4 space-y-2">
+                         <div class="flex justify-between text-sm border-b pb-1"><span>RMSE (Ошибка)</span> <span class="font-mono">1.2 сом</span></div>
+                         <div class="flex justify-between text-sm border-b pb-1"><span>R² (Точность)</span> <span class="font-mono text-green-600">0.91</span></div>
+                         <div class="flex justify-between text-sm pb-1"><span>Обучено записей</span> <span class="font-mono">1.2M строк</span></div>
+                    </div>
+                </div>
+
+                <div class="card border-l-4 border-orange-500">
+                     <h3 class="font-bold mb-2">Надежность прогноза</h3>
+                     <p class="text-sm text-gray-500 mb-4">Доверительный интервал (Confidence Interval)</p>
+                     <div class="relative w-full h-4 bg-gray-200 rounded-full">
+                         <div class="absolute top-0 h-4 bg-green-500 rounded-full text-xs text-center text-white leading-4" style="left: 20%; width: 60%">
+                             [ 42 сом . . . 48 сом ]
+                         </div>
+                     </div>
+                     <p class="text-center text-xs mt-1 text-gray-500">Для товара: Картофель (Бишкек)</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3 class="font-bold text-lg mb-4">🔍 Прогноз на 14 дней вперед</h3>
+                <div class="h-80"><canvas id="forecastChart"></canvas></div>
+            </div>
+
+            {% elif page == 'realtime' %}
+            <!-- --- 🟠 БЛОК: KAFKA REALTIME --- -->
+             <div class="card bg-gray-900 text-white border-0">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-bold text-orange-400"><i class="fas fa-satellite-dish mr-2 animate-pulse"></i> Поток цен (Kafka Live)</h3>
+                    <div class="flex gap-2">
+                         <span class="text-xs bg-slate-700 px-2 py-1 rounded">Topic: market_prices</span>
+                         <span class="text-xs bg-green-900 text-green-400 px-2 py-1 rounded">Consumer: Active</span>
+                    </div>
+                </div>
+
+                <div class="overflow-hidden rounded-lg border border-slate-700">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-800 text-gray-400 text-left">
+                            <tr>
+                                <th class="p-3">Время</th>
+                                <th class="p-3">Рынок</th>
+                                <th class="p-3">Продукт</th>
+                                <th class="p-3 text-right">Цена</th>
+                                <th class="p-3 text-right">Изм.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kafkaTable" class="divide-y divide-slate-700">
+                            <!-- JS заполнит -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </main>
+
+    <!-- === SCRIPTS === -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const page = "{{ page }}"; // из Django
+            if (page === 'home' || page === 'category') {
+                loadHomeData();
+            } else if (page === 'ml') {
+                loadMLData();
+            } else if (page === 'realtime') {
+                initKafkaStream();
+            }
+        });
+
+        async function loadHomeData() {
+            // 1. Avg Price
+            try {
+                const resAvg = await fetch('/api/kpi/avg/');
+                const dAvg = await resAvg.json();
+                document.getElementById('kpiAvg').textContent = dAvg.avg + ' сом';
+
+                // Текущее время
+                const now = new Date();
+                document.getElementById('kpiTime').textContent = now.getHours() + ":" + (now.getMinutes()<10?'0':'') + now.getMinutes();
+            } catch(e) {}
+
+            // 2. Movers (Growth/Loss)
+            try {
+                const resMov = await fetch('/api/kpi/movers/');
+                const dMov = await resMov.json();
+
+                // Рендер роста
+                document.getElementById('growList').innerHTML = dMov.growers.map(i => `
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-gray-700"><i class="fas fa-arrow-up text-green-500 mr-2"></i> ${i.product}</span>
+                        <span class="bg-green-100 text-green-700 px-2 rounded font-bold text-xs">+${i.change}%</span>
+                    </div>`).join('');
+
+                // Рендер падения
+                document.getElementById('lossList').innerHTML = dMov.losers.map(i => `
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-gray-700"><i class="fas fa-arrow-down text-red-500 mr-2"></i> ${i.product}</span>
+                        <span class="bg-red-100 text-red-700 px-2 rounded font-bold text-xs">${i.change}%</span>
+                    </div>`).join('');
+            } catch(e) {}
+
+            // 3. Main Chart (API Top prices)
+            const resC = await fetch('/api/prices/top-expensive/');
+            const dC = await resC.json();
+            const ctx = document.getElementById('mainChart');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: dC.map(x=>x.product),
+                    datasets: [{ label:'Средняя цена', data:dC.map(x=>x.avg_price), backgroundColor:'#3b82f6' }]
+                },
+                options: { responsive:true, maintainAspectRatio:false }
+            });
+        }
+
+        function loadMLData() {
+            const ctx = document.getElementById('forecastChart');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['1 Мая','2 Мая','3 Мая','4 Мая (Факт)','5 Мая (Прогноз)','6 Мая','7 Мая'],
+                    datasets: [
+                        { label:'Факт', data:[45,46,44,45, null,null,null], borderColor:'#10b981' },
+                        { label:'ML Прогноз', data:[null,null,null,45, 47,48,46], borderColor:'#8b5cf6', borderDash:[5,5] },
+                        // Доверительный интервал (имитация)
+                        { label:'Max Range', data:[null,null,null,46, 50,52,50], borderColor:'transparent', backgroundColor:'rgba(139, 92, 246, 0.2)', fill:'-1' },
+                        { label:'Min Range', data:[null,null,null,44, 44,44,42], borderColor:'transparent', fill:false }
+                    ]
+                },
+                options: { responsive:true, maintainAspectRatio:false }
+            });
+        }
+
+        function initKafkaStream() {
+            const table = document.getElementById('kafkaTable');
+            const markets = ['Ошский', 'Дордой', 'Аламедин', 'Сары-Озон'];
+            const products = ['Пшеница', 'Морковь', 'Картофель', 'Говядина', 'Сахар'];
+
+            // Эмуляция WebSocket/Kafka потока
+            setInterval(() => {
+                const now = new Date();
+                const time = now.toLocaleTimeString();
+                const market = markets[Math.floor(Math.random()*markets.length)];
+                const prod = products[Math.floor(Math.random()*products.length)];
+                const price = Math.floor(Math.random()*500) + 20;
+                const change = (Math.random()*4 - 2).toFixed(1); // -2.0 до +2.0
+
+                const row = `
+                    <tr class="animate-pulse bg-slate-800">
+                        <td class="p-3 text-gray-300 font-mono text-xs">${time}</td>
+                        <td class="p-3 font-semibold text-gray-200">${market}</td>
+                        <td class="p-3">${prod}</td>
+                        <td class="p-3 text-right text-orange-400 font-bold">${price} c</td>
+                        <td class="p-3 text-right ${change>0?'text-green-500':'text-red-500'} text-xs">${change>0?'+':''}${change}%</td>
+                    </tr>
+                `;
+
+                table.insertAdjacentHTML('afterbegin', row);
+                if(table.rows.length > 8) table.deleteRow(8); // Удалять старые
+            }, 1500); // каждые 1.5 сек новое событие
+        }
+    </script>
+</body>
+</html>

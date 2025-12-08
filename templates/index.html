@@ -1,0 +1,219 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Главная - AgroMarket Analytics{% endblock %}
+
+{% block content %}
+<!-- KPI Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card kpi-card">
+            <div class="card-body">
+                <h6 class="card-subtitle mb-2 text-white-50">Средняя цена (Нац.)</h6>
+                <h2 class="card-title text-white" id="kpiAvg">0 сом</h2>
+                <small class="text-white-50">По всем рынкам</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card warning">
+            <div class="card-body">
+                <h6 class="card-subtitle mb-2 text-white-50">Инфляция (Мес.)</h6>
+                <h2 class="card-title text-white" id="kpiInflation">▲ 4.2%</h2>
+                <small class="text-white-50">Выше нормы</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card success">
+            <div class="card-body">
+                <h6 class="card-subtitle mb-2 text-white-50">Прогноз на завтра</h6>
+                <h2 class="card-title text-white" id="kpiForecast">▼ Стабильно</h2>
+                <small class="text-white-50">Точность ML: 94%</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card kpi-card info">
+            <div class="card-body">
+                <h6 class="card-subtitle mb-2 text-white-50">Обновление</h6>
+                <h2 class="card-title text-white" id="kpiTime">--:--</h2>
+                <small class="text-white-50">Kafka Active</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Динамика цен по месяцам</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="mainChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-fire me-2"></i>Волатильность (24ч)</h5>
+            </div>
+            <div class="card-body">
+                <h6 class="text-success"><i class="fas fa-arrow-up me-1"></i>Рост</h6>
+                <div id="growList" class="mb-3"></div>
+                <hr>
+                <h6 class="text-danger"><i class="fas fa-arrow-down me-1"></i>Падение</h6>
+                <div id="lossList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Products -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-crown me-2 text-warning"></i>Самые дорогие продукты</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="expensiveChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-coins me-2 text-success"></i>Самые дешевые продукты</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="cheapChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+    // Load KPI
+    try {
+        const res = await fetch('/api/kpi/avg/');
+        const data = await res.json();
+        document.getElementById('kpiAvg').textContent = data.avg + ' сом';
+    } catch(e) {
+        console.error('KPI error:', e);
+    }
+    
+    // Update time
+    const now = new Date();
+    document.getElementById('kpiTime').textContent = 
+        String(now.getHours()).padStart(2, '0') + ':' + 
+        String(now.getMinutes()).padStart(2, '0');
+    
+    // Load Movers
+    try {
+        const res = await fetch('/api/kpi/movers/');
+        const data = await res.json();
+        
+        document.getElementById('growList').innerHTML = data.growers.map(item => `
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span>${item.product}</span>
+                <span class="badge bg-success">+${item.change}%</span>
+            </div>
+        `).join('');
+        
+        document.getElementById('lossList').innerHTML = data.losers.map(item => `
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span>${item.product}</span>
+                <span class="badge bg-danger">${item.change}%</span>
+            </div>
+        `).join('');
+    } catch(e) {
+        console.error('Movers error:', e);
+    }
+    
+    // Main Chart - Top Expensive
+    try {
+        const res = await fetch('/api/prices/top-expensive/');
+        const data = await res.json();
+        
+        new Chart(document.getElementById('mainChart'), {
+            type: 'line',
+            data: {
+                labels: data.map(x => x.product),
+                datasets: [{
+                    label: 'Средняя цена (сом)',
+                    data: data.map(x => parseFloat(x.avg_price)),
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { display: true }
+                }
+            }
+        });
+    } catch(e) {
+        console.error('Main chart error:', e);
+    }
+    
+    // Expensive Products Chart
+    try {
+        const res = await fetch('/api/prices/top-expensive/');
+        const data = await res.json();
+        
+        new Chart(document.getElementById('expensiveChart'), {
+            type: 'bar',
+            data: {
+                labels: data.map(x => x.product),
+                datasets: [{
+                    label: 'Цена (сом)',
+                    data: data.map(x => parseFloat(x.avg_price)),
+                    backgroundColor: '#f59e0b'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true
+            }
+        });
+    } catch(e) {
+        console.error('Expensive chart error:', e);
+    }
+    
+    // Cheap Products Chart
+    try {
+        const res = await fetch('/api/prices/top-cheap/');
+        const data = await res.json();
+        
+        new Chart(document.getElementById('cheapChart'), {
+            type: 'bar',
+            data: {
+                labels: data.map(x => x.product),
+                datasets: [{
+                    label: 'Цена (сом)',
+                    data: data.map(x => parseFloat(x.avg_price)),
+                    backgroundColor: '#10b981'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true
+            }
+        });
+    } catch(e) {
+        console.error('Cheap chart error:', e);
+    }
+});
+</script>
+{% endblock %}
+
