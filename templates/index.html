@@ -99,120 +99,329 @@
 
 {% block extra_js %}
 <script>
+// Ждем загрузки Chart.js
 document.addEventListener('DOMContentLoaded', async function() {
-    // Load KPI
+    // Проверяем, что Chart.js загружен
+    if (typeof Chart === 'undefined') {
+        console.error('Chart.js не загружен!');
+        return;
+    }
+    
+    console.log('Начало загрузки данных...');
+    
+    // Load KPI - Средняя цена
     try {
         const res = await fetch('/api/kpi/avg/');
         const data = await res.json();
-        document.getElementById('kpiAvg').textContent = data.avg + ' сом';
+        console.log('KPI avg data:', data);
+        const avgPrice = data.avg || 0;
+        document.getElementById('kpiAvg').textContent = avgPrice.toFixed(2) + ' сом';
     } catch(e) {
         console.error('KPI error:', e);
+        document.getElementById('kpiAvg').textContent = 'Н/Д';
     }
     
-    // Update time
-    const now = new Date();
-    document.getElementById('kpiTime').textContent = 
-        String(now.getHours()).padStart(2, '0') + ':' + 
-        String(now.getMinutes()).padStart(2, '0');
+    // Update time (обновляется каждую минуту)
+    function updateTime() {
+        const now = new Date();
+        document.getElementById('kpiTime').textContent = 
+            String(now.getHours()).padStart(2, '0') + ':' + 
+            String(now.getMinutes()).padStart(2, '0');
+    }
+    updateTime();
+    setInterval(updateTime, 60000); // Обновление каждую минуту
     
-    // Load Movers
+    // Load Movers (Волатильность)
     try {
         const res = await fetch('/api/kpi/movers/');
         const data = await res.json();
+        console.log('Movers data:', data);
         
-        document.getElementById('growList').innerHTML = data.growers.map(item => `
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <span>${item.product}</span>
-                <span class="badge bg-success">+${item.change}%</span>
-            </div>
-        `).join('');
+        if (data.growers && Array.isArray(data.growers) && data.growers.length > 0) {
+            document.getElementById('growList').innerHTML = data.growers.map(item => `
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small">${item.product || 'Продукт'}</span>
+                    <span class="badge bg-success">+${parseFloat(item.change || 0).toFixed(1)}%</span>
+                </div>
+            `).join('');
+        } else {
+            document.getElementById('growList').innerHTML = '<div class="text-muted small">Нет данных</div>';
+        }
         
-        document.getElementById('lossList').innerHTML = data.losers.map(item => `
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <span>${item.product}</span>
-                <span class="badge bg-danger">${item.change}%</span>
-            </div>
-        `).join('');
+        if (data.losers && Array.isArray(data.losers) && data.losers.length > 0) {
+            document.getElementById('lossList').innerHTML = data.losers.map(item => `
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small">${item.product || 'Продукт'}</span>
+                    <span class="badge bg-danger">${parseFloat(item.change || 0).toFixed(1)}%</span>
+                </div>
+            `).join('');
+        } else {
+            document.getElementById('lossList').innerHTML = '<div class="text-muted small">Нет данных</div>';
+        }
     } catch(e) {
         console.error('Movers error:', e);
+        document.getElementById('growList').innerHTML = '<div class="text-muted small">Ошибка загрузки</div>';
+        document.getElementById('lossList').innerHTML = '<div class="text-muted small">Ошибка загрузки</div>';
     }
     
-    // Main Chart - Top Expensive
+    // Main Chart - Динамика цен по месяцам
     try {
-        const res = await fetch('/api/prices/top-expensive/');
-        const data = await res.json();
+        console.log('Загрузка данных для главного графика...');
+        const res = await fetch('/api/prices/');
+        console.log('Response status:', res.status, res.statusText);
         
-        new Chart(document.getElementById('mainChart'), {
-            type: 'line',
-            data: {
-                labels: data.map(x => x.product),
-                datasets: [{
-                    label: 'Средняя цена (сом)',
-                    data: data.map(x => parseFloat(x.avg_price)),
-                    borderColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                    tension: 0.4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                plugins: {
-                    legend: { display: true }
-                }
+        if (!res.ok) {
+            throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const pricesData = await res.json();
+        console.log('✅ Prices data received:', pricesData ? pricesData.length : 0, 'items');
+        console.log('📊 Data type:', typeof pricesData, 'Is Array:', Array.isArray(pricesData));
+        
+        if (pricesData && pricesData.length > 0) {
+            console.log('📋 First 3 items:', JSON.stringify(pricesData.slice(0, 3), null, 2));
+        } else {
+            console.warn('⚠️ Нет данных для графика! API вернул пустой массив или null');
+            const chartContainer = document.getElementById('mainChart');
+            if (chartContainer && chartContainer.parentElement) {
+                chartContainer.parentElement.innerHTML = 
+                    '<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i>Нет данных в базе. Загрузите данные: <code>python manage.py import_agro_csv</code></div>';
             }
-        });
+            return; // Выходим, если нет данных
+        }
+        
+        if (pricesData && Array.isArray(pricesData) && pricesData.length > 0) {
+            console.log('🔄 Начинаем обработку', pricesData.length, 'записей...');
+            // Группируем по месяцам
+            const monthlyData = {};
+            let processedCount = 0;
+            let skippedCount = 0;
+            
+            pricesData.forEach((item, index) => {
+                if (!item) {
+                    skippedCount++;
+                    return;
+                }
+                
+                if (item.date) {
+                    try {
+                        const date = new Date(item.date);
+                        if (!isNaN(date.getTime())) {
+                            const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+                            if (!monthlyData[monthKey]) {
+                                monthlyData[monthKey] = { total: 0, count: 0 };
+                            }
+                            const price = parseFloat(item.price || 0);
+                            if (!isNaN(price) && price > 0) {
+                                monthlyData[monthKey].total += price;
+                                monthlyData[monthKey].count += 1;
+                                processedCount++;
+                            } else {
+                                skippedCount++;
+                            }
+                        } else {
+                            skippedCount++;
+                        }
+                    } catch(e) {
+                        console.warn('Ошибка обработки записи', index, ':', e);
+                        skippedCount++;
+                    }
+                } else {
+                    skippedCount++;
+                }
+            });
+            
+            console.log('✅ Обработано:', processedCount, 'Пропущено:', skippedCount);
+            console.log('📅 Monthly data:', monthlyData);
+            
+            // Сортируем по дате
+            const sortedMonths = Object.keys(monthlyData).sort();
+            const avgPrices = sortedMonths.map(month => 
+                parseFloat((monthlyData[month].total / monthlyData[month].count).toFixed(2))
+            );
+            
+            console.log('📈 Sorted months:', sortedMonths);
+            console.log('💰 Avg prices:', avgPrices);
+            
+            if (sortedMonths.length === 0) {
+                console.error('❌ Нет данных для графика после обработки');
+                const chartContainer = document.getElementById('mainChart');
+                if (chartContainer && chartContainer.parentElement) {
+                    chartContainer.parentElement.innerHTML = 
+                        '<div class="alert alert-danger"><i class="fas fa-exclamation-circle me-2"></i>Не удалось обработать данные. Проверьте формат данных в базе.</div>';
+                }
+                return;
+            }
+            
+            const chartElement = document.getElementById('mainChart');
+            if (!chartElement) {
+                console.error('❌ Element mainChart not found!');
+                return;
+            }
+            
+            console.log('🎨 Создание графика Chart.js...');
+            new Chart(chartElement, {
+                type: 'line',
+                data: {
+                    labels: sortedMonths,
+                    datasets: [{
+                        label: 'Средняя цена (сом)',
+                        data: avgPrices,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true },
+                        title: {
+                            display: true,
+                            text: 'Динамика средних цен по месяцам'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'Цена (сом)'
+                            }
+                        }
+                    }
+                }
+            });
+        } else {
+            // Fallback если нет данных - показываем сообщение
+            const chartContainer = document.getElementById('mainChart');
+            if (chartContainer && chartContainer.parentElement) {
+                chartContainer.parentElement.innerHTML = 
+                    '<div class="alert alert-info"><i class="fas fa-info-circle me-2"></i>Нет данных для отображения. Загрузите данные в базу данных.</div>';
+            }
+        }
     } catch(e) {
         console.error('Main chart error:', e);
+        const chartContainer = document.getElementById('mainChart');
+        if (chartContainer && chartContainer.parentElement) {
+            chartContainer.parentElement.innerHTML = 
+                '<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i>Ошибка загрузки данных: ' + e.message + '</div>';
+        }
     }
     
     // Expensive Products Chart
     try {
+        console.log('Загрузка данных для графика дорогих продуктов...');
         const res = await fetch('/api/prices/top-expensive/');
         const data = await res.json();
+        console.log('Expensive products data:', data);
         
-        new Chart(document.getElementById('expensiveChart'), {
-            type: 'bar',
-            data: {
-                labels: data.map(x => x.product),
-                datasets: [{
-                    label: 'Цена (сом)',
-                    data: data.map(x => parseFloat(x.avg_price)),
-                    backgroundColor: '#f59e0b'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true
+        if (data && Array.isArray(data) && data.length > 0) {
+            new Chart(document.getElementById('expensiveChart'), {
+                type: 'bar',
+                data: {
+                    labels: data.map(x => x.product || 'Продукт'),
+                    datasets: [{
+                        label: 'Цена (сом)',
+                        data: data.map(x => parseFloat(x.avg_price || 0)),
+                        backgroundColor: '#f59e0b'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Цена (сом)'
+                            }
+                        }
+                    }
+                }
+            });
+        } else {
+            const chartContainer = document.getElementById('expensiveChart');
+            if (chartContainer && chartContainer.parentElement) {
+                chartContainer.parentElement.innerHTML = 
+                    '<div class="alert alert-info"><i class="fas fa-info-circle me-2"></i>Нет данных. Загрузите данные в базу данных.</div>';
             }
-        });
+        }
     } catch(e) {
         console.error('Expensive chart error:', e);
+        const chartContainer = document.getElementById('expensiveChart');
+        if (chartContainer && chartContainer.parentElement) {
+            chartContainer.parentElement.innerHTML = 
+                '<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i>Ошибка загрузки: ' + e.message + '</div>';
+        }
     }
     
     // Cheap Products Chart
     try {
+        console.log('Загрузка данных для графика дешевых продуктов...');
         const res = await fetch('/api/prices/top-cheap/');
+        if (!res.ok) {
+            throw new Error(`HTTP error! status: ${res.status}`);
+        }
         const data = await res.json();
+        console.log('Cheap products data:', data);
         
-        new Chart(document.getElementById('cheapChart'), {
-            type: 'bar',
-            data: {
-                labels: data.map(x => x.product),
-                datasets: [{
-                    label: 'Цена (сом)',
-                    data: data.map(x => parseFloat(x.avg_price)),
-                    backgroundColor: '#10b981'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true
+        if (data && Array.isArray(data) && data.length > 0) {
+            const chartElement = document.getElementById('cheapChart');
+            if (!chartElement) {
+                throw new Error('Element cheapChart not found');
             }
-        });
+            
+            new Chart(chartElement, {
+                type: 'bar',
+                data: {
+                    labels: data.map(x => x.product || 'Продукт'),
+                    datasets: [{
+                        label: 'Цена (сом)',
+                        data: data.map(x => parseFloat(x.avg_price || 0)),
+                        backgroundColor: '#10b981'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Цена (сом)'
+                            }
+                        }
+                    }
+                }
+            });
+        } else {
+            const chartContainer = document.getElementById('cheapChart');
+            if (chartContainer && chartContainer.parentElement) {
+                chartContainer.parentElement.innerHTML = 
+                    '<div class="alert alert-info"><i class="fas fa-info-circle me-2"></i>Нет данных. Загрузите данные в базу данных.</div>';
+            }
+        }
     } catch(e) {
         console.error('Cheap chart error:', e);
+        const chartContainer = document.getElementById('cheapChart');
+        if (chartContainer && chartContainer.parentElement) {
+            chartContainer.parentElement.innerHTML = 
+                '<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i>Ошибка загрузки: ' + e.message + '</div>';
+        }
     }
+    
+    console.log('Загрузка данных завершена');
 });
 </script>
 {% endblock %}

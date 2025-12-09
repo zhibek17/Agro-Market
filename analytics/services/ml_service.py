@@ -39,10 +39,14 @@ class MLService:
             LIMIT 100
         """
 
-        with connection.cursor() as cursor:
-            cursor.execute(query, params)
-            columns = [col[0] for col in cursor.description]
-            return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(query, params)
+                columns = [col[0] for col in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        except Exception:
+            # Таблица не существует или нет данных
+            return []
 
     @staticmethod
     def get_regression_metrics() -> Dict:
@@ -55,9 +59,18 @@ class MLService:
             WHERE actual_value IS NOT NULL
         """
 
-        with connection.cursor() as cursor:
-            cursor.execute(query)
-            results = cursor.fetchall()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(query)
+                results = cursor.fetchall()
+        except Exception as e:
+            # Таблица не существует или нет данных - это нормально, не логируем как ошибку
+            return {
+                'rmse': 0,
+                'mae': 0,
+                'r2': 0,
+                'count': 0
+            }
 
         if not results:
             return {

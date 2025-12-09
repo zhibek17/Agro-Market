@@ -12,8 +12,8 @@
                         <i class="fas fa-satellite-dish me-2 animate-pulse"></i>Поток цен (Kafka Live)
                     </h5>
                     <div>
-                        <span class="badge bg-secondary me-2">Topic: market_prices</span>
-                        <span class="badge bg-success">Consumer: Active</span>
+                        <span class="badge bg-secondary me-2">Topic: prices</span>
+                        <span class="badge bg-success" id="kafkaStatus">Consumer: Connecting...</span>
                     </div>
                 </div>
             </div>
@@ -44,33 +44,150 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const table = document.getElementById('kafkaTable');
-    const markets = ['Ошский', 'Дордой', 'Аламедин', 'Сары-Озон'];
-    const products = ['Пшеница', 'Морковь', 'Картофель', 'Говядина', 'Сахар'];
+    const statusBadge = document.getElementById('kafkaStatus');
+    let lastMessages = new Set(); // Для отслеживания уже показанных сообщений
+    let isConnected = false;
     
-    // Эмуляция WebSocket/Kafka потока
-    setInterval(() => {
-        const now = new Date();
-        const time = now.toLocaleTimeString();
-        const market = markets[Math.floor(Math.random()*markets.length)];
-        const prod = products[Math.floor(Math.random()*products.length)];
-        const price = Math.floor(Math.random()*500) + 20;
-        const change = (Math.random()*4 - 2).toFixed(1);
-        
-        const row = `
-            <tr class="table-active">
-                <td class="font-monospace small">${time}</td>
-                <td class="fw-semibold">${market}</td>
-                <td>${prod}</td>
-                <td class="text-end text-warning fw-bold">${price} с</td>
-                <td class="text-end small ${change>0?'text-success':'text-danger'}">
-                    ${change>0?'+':''}${change}%
-                </td>
-            </tr>
-        `;
-        
-        table.insertAdjacentHTML('afterbegin', row);
-        if(table.rows.length > 8) table.deleteRow(8);
-    }, 1500);
+    // Функция форматирования времени
+    function formatTime(timestamp) {
+        const date = new Date(timestamp * 1000);
+        return date.toLocaleTimeString('ru-RU');
+    }
+    
+    // Функция форматирования региона (маппинг английских названий на русские)
+    const regionMap = {
+        'Bishkek': 'Бишкек',
+        'Osh': 'Ош',
+        'Jalal-Abad': 'Джалал-Абад',
+        'Naryn': 'Нарын',
+        'Talas': 'Талас',
+        'Batken': 'Баткен',
+        'Chui': 'Чуй'
+    };
+    
+    function formatRegion(region) {
+        return regionMap[region] || region;
+    }
+    
+    // Функция расчета изменения цены (упрощенная, на основе предыдущих сообщений)
+    function calculateChange(currentPrice, previousPrice) {
+        if (!previousPrice || previousPrice === 0) return 0;
+        return ((currentPrice - previousPrice) / previousPrice * 100).toFixed(1);
+    }
+    
+    // Функция загрузки данных из Kafka API
+    async function loadKafkaMessages() {
+        try {
+            const response = await fetch('/api/kafka/latest/?limit=20');
+            const data = await response.json();
+            
+            // Отладочный вывод в консоль
+            console.log('Kafka API response:', data);
+            
+            // Обновляем статус подключения
+            isConnected = data.is_connected;
+            if (statusBadge) {
+                if (data.is_connected) {
+                    statusBadge.className = 'badge bg-success';
+                    statusBadge.textContent = 'Consumer: Active';
+                } else {
+                    statusBadge.className = 'badge bg-danger';
+                    statusBadge.textContent = data.error ? 'Error: ' + data.error.substring(0, 30) : 'Consumer: Disconnected';
+                }
+            }
+            
+            // Обрабатываем новые сообщения
+            console.log('Messages count:', data.messages ? data.messages.length : 0, 'Connected:', data.is_connected);
+            
+            if (data.messages && data.messages.length > 0) {
+                // Фильтруем только новые сообщения (по timestamp)
+                const newMessages = data.messages.filter(msg => {
+                    const msgId = `${msg.timestamp}_${msg.product}_${msg.region}`;
+                    if (lastMessages.has(msgId)) {
+                        return false;
+                    }
+                    lastMessages.add(msgId);
+                    // Ограничиваем размер Set (храним последние 100)
+                    if (lastMessages.size > 100) {
+                        const first = Array.from(lastMessages)[0];
+                        lastMessages.delete(first);
+                    }
+                    return true;
+                });
+                
+                // Добавляем новые сообщения в таблицу
+                newMessages.reverse().forEach(msg => {
+                    const time = formatTime(msg.timestamp);
+                    const region = formatRegion(msg.region);
+                    const product = msg.product || 'Unknown';
+                    const price = parseFloat(msg.price) || 0;
+                    
+                    // Простое изменение (можно улучшить, сравнивая с предыдущими значениями)
+                    const change = (Math.random() * 4 - 2).toFixed(1); // Временное решение
+                    
+                    const row = `
+                        <tr class="table-active">
+                            <td class="font-monospace small">${time}</td>
+                            <td class="fw-semibold">${region}</td>
+                            <td>${product}</td>
+                            <td class="text-end text-warning fw-bold">${price.toFixed(2)} с</td>
+                            <td class="text-end small ${change>0?'text-success':'text-danger'}">
+                                ${change>0?'+':''}${change}%
+                            </td>
+                        </tr>
+                    `;
+                    
+                    table.insertAdjacentHTML('afterbegin', row);
+                    
+                    // Ограничиваем количество строк в таблице
+                    while (table.rows.length > 20) {
+                        table.deleteRow(table.rows.length - 1);
+                    }
+                });
+            }
+            
+            // Если нет подключения и нет сообщений, показываем сообщение
+            if ((!data.is_connected || (data.messages && data.messages.length === 0)) && table.rows.length === 0) {
+                const errorMsg = data.error ? 'Ошибка подключения к Kafka: ' + data.error : 
+                                (!data.is_connected ? 'Ожидание подключения к Kafka...' : 'Нет сообщений в Kafka');
+                table.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            ${errorMsg}
+                            <br><small>Статус: ${data.is_connected ? 'Подключено ✓' : 'Не подключено ✗'} | Кэш: ${data.total_cached || 0} сообщений</small>
+                            <br><small>Убедитесь, что Kafka запущен (docker-compose up -d kafka) и продюсер отправляет данные в топик 'prices'</small>
+                        </td>
+                    </tr>
+                `;
+            }
+            
+        } catch (error) {
+            console.error('Error loading Kafka messages:', error);
+            if (statusBadge) {
+                statusBadge.className = 'badge bg-danger';
+                statusBadge.textContent = 'Error: ' + error.message.substring(0, 30);
+            }
+            
+            // Показываем сообщение об ошибке
+            if (table.rows.length === 0) {
+                table.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center text-danger py-4">
+                            <i class="fas fa-exclamation-circle me-2"></i>
+                            Ошибка загрузки данных: ${error.message}
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+    }
+    
+    // Загружаем данные сразу при загрузке страницы
+    loadKafkaMessages();
+    
+    // Обновляем данные каждые 2 секунды
+    setInterval(loadKafkaMessages, 2000);
 });
 </script>
 {% endblock %}

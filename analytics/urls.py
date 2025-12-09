@@ -22,9 +22,15 @@ urlpatterns = [
     path("prices/top-expensive/", views.TopExpensiveProductsView.as_view(), name="top-expensive"),
     path("prices/top-cheap/", views.TopCheapProductsView.as_view(), name="top-cheap"),
     path("prices/top-growth/", views.TopPriceGrowthView.as_view(), name="top-growth"),
-
-    # Простая HTML заглушка
-    path('dashboard/', views.dashboard_view, name='dashboard'),
+    
+    # Kafka Real-time
+    path("kafka/latest/", views.kafka_latest, name="kafka-latest"),
+    
+    # Machine Learning
+    path("ml/metrics/", views.ml_metrics, name="ml-metrics"),
+    path("ml/forecast/", views.ml_forecast, name="ml-forecast"),
+    path("ml/train/", views.ml_train, name="ml-train"),
+    path("ml/random-forest/", views.random_forest_forecast, name="random-forest-forecast"),
 ]
 
 urlpatterns += router.urls

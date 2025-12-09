@@ -1,88 +1,32 @@
+"""
+Модели для сохранения ML метрик и результатов обучения
+"""
 from django.db import models
 
+# JSONField доступен в Django 3.1+ напрямую из django.db.models
+try:
+    from django.db.models import JSONField
+except ImportError:
+    # Для старых версий Django
+    from django.contrib.postgres.fields import JSONField
 
-class DimProduct(models.Model):
-    """Измерение: Продукты"""
-    product_id = models.AutoField(primary_key=True)
-    product_name = models.CharField(max_length=255, null=False, db_index=True)
 
+class MLModelMetrics(models.Model):
+    """Метрики обученной ML модели"""
+    algorithm = models.CharField(max_length=50)  # random_forest, linear
+    rmse_train = models.FloatField()
+    rmse_test = models.FloatField()
+    mae_test = models.FloatField()
+    r2_test = models.FloatField()
+    train_count = models.IntegerField()
+    test_count = models.IntegerField()
+    feature_importances = models.JSONField(default=dict, blank=True)  # Для Random Forest
+    created_at = models.DateTimeField(auto_now_add=True)
+    
     class Meta:
-        db_table = 'dim_product'
-        verbose_name = 'Продукт'
-        verbose_name_plural = 'Продукты'
-
+        ordering = ['-created_at']
+        verbose_name = 'ML Model Metrics'
+        verbose_name_plural = 'ML Model Metrics'
+    
     def __str__(self):
-        return self.product_name
-
-
-class DimFarm(models.Model):
-    """Измерение: Фермы"""
-    farm_id = models.AutoField(primary_key=True)
-    farm_name = models.CharField(max_length=255, null=False)
-    region = models.CharField(max_length=255, null=True, blank=True)
-
-    class Meta:
-        db_table = 'dim_farm'
-        verbose_name = 'Ферма'
-        verbose_name_plural = 'Фермы'
-
-    def __str__(self):
-        return self.farm_name
-
-
-class DimDate(models.Model):
-    """Измерение: Даты"""
-    date_id = models.AutoField(primary_key=True)
-    date = models.DateField(null=False, db_index=True)
-    year = models.IntegerField(null=False)
-    month = models.IntegerField(null=False)
-    day = models.IntegerField(null=False)
-
-    class Meta:
-        db_table = 'dim_date'
-        verbose_name = 'Дата'
-        verbose_name_plural = 'Даты'
-        indexes = [
-            models.Index(fields=['date']),
-        ]
-
-    def __str__(self):
-        return str(self.date)
-
-
-class DimRegion(models.Model):
-    """Измерение: Регионы"""
-    region_id = models.AutoField(primary_key=True)
-    region_name = models.CharField(max_length=255, null=False, unique=True)
-
-    class Meta:
-        db_table = 'dim_region'
-        verbose_name = 'Регион'
-        verbose_name_plural = 'Регионы'
-
-    def __str__(self):
-        return self.region_name
-
-
-class FactSales(models.Model):
-    """Факт: Продажи"""
-    sales_id = models.AutoField(primary_key=True)
-    date_id = models.IntegerField(null=True, blank=True)
-    product_id = models.IntegerField(null=True, blank=True)
-    farm_id = models.IntegerField(null=True, blank=True)
-    quantity = models.IntegerField(null=True, blank=True)
-    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    total_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-
-    class Meta:
-        db_table = 'fact_sales'
-        verbose_name = 'Продажа'
-        verbose_name_plural = 'Продажи'
-        indexes = [
-            models.Index(fields=['date_id', 'product_id']),
-            models.Index(fields=['product_id']),
-        ]
-
-    def __str__(self):
-        return f"Sale {self.sales_id}"
-
+        return f"{self.algorithm} - R²: {self.r2_test:.3f} (trained {self.created_at.strftime('%Y-%m-%d %H:%M')})"

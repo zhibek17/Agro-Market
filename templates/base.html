@@ -90,7 +90,7 @@
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'forecast' %}active{% endif %}" href="{% url 'forecast' %}">
-                                <i class="fas fa-crystal-ball me-2"></i> Прогнозы
+                                <i class="fas fa-brain me-2"></i> Машинное обучение (Random Forest)
                             </a>
                         </li>
                         <li class="nav-item">
@@ -99,18 +99,8 @@
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'ml_page' %}active{% endif %}" href="{% url 'ml_page' %}">
-                                <i class="fas fa-brain me-2"></i> ML Прогноз
-                            </a>
-                        </li>
-                        <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'kafka_page' %}active{% endif %}" href="{% url 'kafka_page' %}">
                                 <i class="fas fa-bolt me-2"></i> Kafka Real-time
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="{% url 'dashboard' %}">
-                                <i class="fas fa-tachometer-alt me-2"></i> Старый Dashboard
                             </a>
                         </li>
                     </ul>

@@ -1,13 +1,13 @@
 {% extends 'base.html' %}
 
-{% block title %}Прогнозы - AgroMarket Analytics{% endblock %}
+{% block title %}Машинное обучение (Random Forest) - AgroMarket Analytics{% endblock %}
 
 {% block content %}
 <div class="row mb-4">
     <div class="col-md-12">
         <div class="card">
             <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="fas fa-crystal-ball me-2"></i>Настройки прогноза</h5>
+                <h5 class="mb-0"><i class="fas fa-brain me-2 text-primary"></i>Обучение и прогноз (Random Forest Regressor)</h5>
             </div>
             <div class="card-body">
                 <div class="row">
@@ -32,9 +32,39 @@
                         </select>
                     </div>
                 </div>
-                <button class="btn btn-primary mt-3" onclick="loadForecast()">
-                    <i class="fas fa-magic me-2"></i>Сгенерировать прогноз
-                </button>
+                <div class="mt-3">
+                    <button class="btn btn-primary btn-lg" onclick="loadForecast()">
+                        <i class="fas fa-play me-2"></i>Обучить модель и создать прогноз
+                    </button>
+                    <div class="alert alert-info mt-3">
+                        <h6 class="alert-heading"><i class="fas fa-lightbulb me-2"></i>Как работает Random Forest Regressor?</h6>
+                        <hr>
+                        <p class="mb-2"><strong>1. Обучение модели (Enhanced Random Forest):</strong></p>
+                        <ul class="mb-2">
+                            <li>Создает 150 деревьев решений (улучшенная версия)</li>
+                            <li>Использует расширенные признаки:</li>
+                            <ul class="mt-1 mb-1">
+                                <li>✓ Временные: день недели, месяц, квартал</li>
+                                <li>✓ Lag features: цены 1, 2, 3, 7 дней назад</li>
+                                <li>✓ Погода: температура, осадки, влажность</li>
+                                <li>✓ Курс USD</li>
+                                <li>✓ Логистика</li>
+                            </ul>
+                            <li>Находит сложные нелинейные закономерности в ценах</li>
+                        </ul>
+                        <p class="mb-2"><strong>2. Прогноз:</strong></p>
+                        <ul class="mb-0">
+                            <li>Каждое дерево делает свой прогноз</li>
+                            <li>Финальный прогноз = среднее от всех деревьев (более точный!)</li>
+                            <li>Показывает доверительный интервал и важность признаков</li>
+                        </ul>
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Улучшенная модель с расширенными признаками дает более точные прогнозы!
+                            Требуется минимум 10 исторических записей для обучения модели.
+                        </small>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -44,25 +74,29 @@
     <div class="col-md-6">
         <div class="card">
             <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="fas fa-brain me-2 text-purple"></i>Модель ML</h5>
+                <h5 class="mb-0"><i class="fas fa-chart-line me-2 text-primary"></i>Метрики модели Random Forest Regressor</h5>
             </div>
             <div class="card-body">
                 <table class="table">
                     <tr>
                         <td><strong>Алгоритм:</strong></td>
-                        <td>Random Forest Regressor</td>
+                        <td id="mlAlgorithm">Random Forest Regressor</td>
                     </tr>
                     <tr>
-                        <td><strong>RMSE:</strong></td>
-                        <td id="mlRMSE">1.2 сом</td>
+                        <td><strong>RMSE (Ошибка):</strong></td>
+                        <td id="mlRMSE">-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>MAE (Средняя ошибка):</strong></td>
+                        <td id="mlMAE">-</td>
                     </tr>
                     <tr>
                         <td><strong>R² (Точность):</strong></td>
-                        <td id="mlR2" class="text-success">0.91</td>
+                        <td id="mlR2">-</td>
                     </tr>
                     <tr>
                         <td><strong>Обучено записей:</strong></td>
-                        <td id="mlRecords">1.2M строк</td>
+                        <td id="mlRecords">-</td>
                     </tr>
                 </table>
             </div>
@@ -92,7 +126,7 @@
     <div class="col-md-12">
         <div class="card">
             <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Прогноз на <span id="forecastPeriod">7</span> дней вперед</h5>
+                <h5 class="mb-0"><i class="fas fa-crystal-ball me-2"></i>Прогноз цен на <span id="forecastPeriod">7</span> дней вперед</h5>
             </div>
             <div class="card-body">
                 <canvas id="forecastChart" height="80"></canvas>
@@ -158,35 +192,78 @@ async function loadForecast() {
         const productName = products.find(p => p.id == productId)?.name || 'Продукт';
         document.getElementById('forecastProduct').textContent = productName;
         
-        // Simple forecast (linear trend + random)
-        const lastPrices = data.slice(-30).map(x => parseFloat(x.price));
-        const avgPrice = lastPrices.reduce((a, b) => a + b, 0) / lastPrices.length;
-        const trend = (lastPrices[lastPrices.length - 1] - lastPrices[0]) / lastPrices.length;
-        
-        // Generate forecast dates
-        const lastDate = new Date(data[data.length - 1].date);
-        const forecastDates = [];
-        const historicalDates = data.slice(-30).map(x => x.date);
-        const historicalPrices = data.slice(-30).map(x => parseFloat(x.price));
-        
-        for (let i = 1; i <= days; i++) {
-            const date = new Date(lastDate);
-            date.setDate(date.getDate() + i);
-            forecastDates.push(date.toISOString().split('T')[0]);
-        }
-        
-        // Generate forecast values (simple linear + noise)
-        const forecastPrices = forecastDates.map((date, idx) => {
-            const basePrice = avgPrice + (trend * (idx + 1));
-            const noise = (Math.random() - 0.5) * 2; // -1 to 1
-            return Math.max(0, basePrice + noise);
+        // Используем реальный Random Forest API
+        const forecastRes = await fetch('/api/ml/random-forest/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                product_id: parseInt(productId),
+                region_id: regionId ? parseInt(regionId) : null,
+                forecast_days: days
+            })
         });
         
-        // Combine historical and forecast
-        const allDates = [...historicalDates, ...forecastDates];
-        const allPrices = [...historicalPrices, ...forecastPrices];
+        if (!forecastRes.ok) {
+            const errorData = await forecastRes.json();
+            alert('Ошибка: ' + (errorData.error || 'Не удалось создать прогноз'));
+            return;
+        }
         
-        // Create chart
+        const forecastData = await forecastRes.json();
+        
+        // Обновляем метрики модели
+        const metrics = forecastData.model_metrics;
+        document.getElementById('mlRMSE').textContent = metrics.rmse + ' сом';
+        document.getElementById('mlMAE').textContent = metrics.mae + ' сом';
+        document.getElementById('mlR2').textContent = metrics.r2;
+        document.getElementById('mlR2').className = metrics.r2 > 0.7 ? 'text-success' : metrics.r2 > 0.5 ? 'text-warning' : 'text-danger';
+        document.getElementById('mlRecords').textContent = (metrics.train_samples + metrics.test_samples) + ' строк';
+        document.getElementById('mlAlgorithm').innerHTML = '<span class="badge bg-primary">' + forecastData.algorithm + '</span>';
+        
+        // Показываем важность признаков, если доступна
+        if (forecastData.feature_importances) {
+            console.log('Feature Importances:', forecastData.feature_importances);
+            // Можно добавить визуализацию важности признаков
+            const importances = forecastData.feature_importances;
+            const sortedFeatures = Object.entries(importances)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5); // Топ-5 самых важных
+            
+            if (sortedFeatures.length > 0) {
+                const topFeatures = sortedFeatures.map(([name, importance]) => 
+                    `${name}: ${(importance * 100).toFixed(1)}%`
+                ).join(', ');
+                console.log('Топ-5 важных признаков:', topFeatures);
+            }
+        }
+        
+        // Обновляем информацию о продукте
+        document.getElementById('forecastProduct').textContent = forecastData.product_name + 
+            (forecastData.region_name ? ' (' + forecastData.region_name + ')' : '');
+        
+        // Подготавливаем данные для графика
+        const historicalFit = forecastData.historical_fit || [];
+        const forecast = forecastData.forecast || [];
+        
+        // Берем последние 30 точек для отображения
+        const displayHistory = historicalFit.slice(-30);
+        
+        const historicalDates = displayHistory.map(x => x.date);
+        const historicalActual = displayHistory.map(x => x.actual_price);
+        const historicalPredicted = displayHistory.map(x => x.predicted_price);
+        
+        const forecastDates = forecast.map(x => x.date);
+        const forecastPrices = forecast.map(x => x.predicted_price);
+        const forecastMin = forecast.map(x => x.min_price);
+        const forecastMax = forecast.map(x => x.max_price);
+        
+        // Все даты для графика
+        const allDates = [...historicalDates, ...forecastDates];
+        
+        // Создаем график
         if (forecastChart) forecastChart.destroy();
         forecastChart = new Chart(document.getElementById('forecastChart'), {
             type: 'line',
@@ -194,34 +271,48 @@ async function loadForecast() {
                 labels: allDates,
                 datasets: [
                     {
-                        label: 'Исторические данные',
-                        data: [...historicalPrices, ...new Array(days).fill(null)],
+                        label: 'Фактические цены',
+                        data: [...historicalActual, ...new Array(forecast.length).fill(null)],
                         borderColor: '#10b981',
-                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        backgroundColor: '#10b981',
+                        pointRadius: 3,
                         tension: 0.4
                     },
                     {
-                        label: 'ML Прогноз',
-                        data: [...new Array(historicalPrices.length).fill(null), ...forecastPrices],
+                        label: 'Random Forest (обучение)',
+                        data: [...historicalPredicted, ...new Array(forecast.length).fill(null)],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        borderDash: [3, 3],
+                        pointRadius: 2,
+                        tension: 0.4
+                    },
+                    {
+                        label: 'Прогноз (Random Forest)',
+                        data: [...new Array(historicalActual.length).fill(null), ...forecastPrices],
                         borderColor: '#8b5cf6',
                         backgroundColor: 'rgba(139, 92, 246, 0.1)',
                         borderDash: [5, 5],
+                        pointRadius: 4,
                         tension: 0.4
                     },
                     {
                         label: 'Верхняя граница',
-                        data: [...new Array(historicalPrices.length).fill(null), ...forecastPrices.map(p => p * 1.1)],
+                        data: [...new Array(historicalActual.length).fill(null), ...forecastMax],
                         borderColor: 'rgba(139, 92, 246, 0.3)',
+                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
                         borderDash: [2, 2],
                         fill: '-1',
+                        pointRadius: 0,
                         tension: 0.4
                     },
                     {
                         label: 'Нижняя граница',
-                        data: [...new Array(historicalPrices.length).fill(null), ...forecastPrices.map(p => p * 0.9)],
+                        data: [...new Array(historicalActual.length).fill(null), ...forecastMin],
                         borderColor: 'rgba(139, 92, 246, 0.3)',
                         borderDash: [2, 2],
                         fill: false,
+                        pointRadius: 0,
                         tension: 0.4
                     }
                 ]
@@ -230,7 +321,11 @@ async function loadForecast() {
                 responsive: true,
                 maintainAspectRatio: true,
                 plugins: {
-                    legend: { display: true }
+                    legend: { display: true },
+                    title: {
+                        display: true,
+                        text: 'Прогноз цен с помощью Random Forest Regressor'
+                    }
                 },
                 scales: {
                     x: {
@@ -238,15 +333,51 @@ async function loadForecast() {
                             maxRotation: 45,
                             minRotation: 45
                         }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Цена (сом)'
+                        }
                     }
                 }
             }
         });
         
+        // Обновляем доверительный интервал
+        if (forecast.length > 0) {
+            const firstForecast = forecast[0];
+            const lastForecast = forecast[forecast.length - 1];
+            const minPrice = Math.min(...forecast.map(x => x.min_price));
+            const maxPrice = Math.max(...forecast.map(x => x.max_price));
+            
+            const confidenceBar = document.getElementById('confidenceBar');
+            if (confidenceBar) {
+                confidenceBar.textContent = `[ ${minPrice.toFixed(2)} сом ... ${maxPrice.toFixed(2)} сом ]`;
+                confidenceBar.style.width = '100%';
+            }
+        }
+        
     } catch(e) {
         console.error('Forecast error:', e);
-        alert('Ошибка генерации прогноза');
+        alert('Ошибка генерации прогноза: ' + e.message);
     }
+}
+
+// Функция получения CSRF токена
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
 }
 </script>
 {% endblock %}

@@ -1,15 +1,12 @@
 from django.contrib import admin
 from django.urls import path, include
 from analytics import views
-from analytics.views import dashboard_view
 
 urlpatterns = [
     # 🌍 HTML страницы
     path('admin/', admin.site.urls),
-    path("dashboard/", dashboard_view, name="dashboard"),
 
     path('', views.home_view, name='home'),
-    path('ml/', views.ml_view, name='ml_page'),
     path('realtime/', views.realtime_view, name='kafka_page'),
     path('category/<str:cat_name>/', views.category_view, name='cat_page'),
     path('product-analytics/', views.product_analytics_view, name='product_analytics'),

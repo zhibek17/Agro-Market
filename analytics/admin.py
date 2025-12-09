@@ -1,42 +1,76 @@
 from django.contrib import admin
-from .models import DimProduct, DimFarm, DimDate, DimRegion, FactSales
+from .models import MLModelMetrics
+from dwh.models import Product, Region, PriceRecord, WeatherRecord, LogisticsCost, CurrencyRate
 
 
-@admin.register(DimProduct)
-class DimProductAdmin(admin.ModelAdmin):
-    list_display = ['product_id', 'product_name']
-    search_fields = ['product_name']
+# Регистрация моделей из dwh
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+    list_display = ['id', 'name', 'category']
+    search_fields = ['name', 'category']
+    list_filter = ['category']
     list_per_page = 50
 
 
-@admin.register(DimFarm)
-class DimFarmAdmin(admin.ModelAdmin):
-    list_display = ['farm_id', 'farm_name', 'region']
-    search_fields = ['farm_name', 'region']
-    list_filter = ['region']
+@admin.register(Region)
+class RegionAdmin(admin.ModelAdmin):
+    list_display = ['id', 'name']
+    search_fields = ['name']
     list_per_page = 50
 
 
-@admin.register(DimDate)
-class DimDateAdmin(admin.ModelAdmin):
-    list_display = ['date_id', 'date', 'year', 'month', 'day']
-    list_filter = ['year', 'month']
-    search_fields = ['date']
-    list_per_page = 50
-
-
-@admin.register(DimRegion)
-class DimRegionAdmin(admin.ModelAdmin):
-    list_display = ['region_id', 'region_name']
-    search_fields = ['region_name']
-    list_per_page = 50
-
-
-@admin.register(FactSales)
-class FactSalesAdmin(admin.ModelAdmin):
-    list_display = ['sales_id', 'date_id', 'product_id', 'farm_id', 'quantity', 'price', 'total_amount']
-    list_filter = ['date_id', 'product_id', 'farm_id']
-    search_fields = ['sales_id']
+@admin.register(PriceRecord)
+class PriceRecordAdmin(admin.ModelAdmin):
+    list_display = ['id', 'product', 'region', 'date', 'price']
+    list_filter = ['product', 'region', 'date']
+    search_fields = ['product__name', 'region__name']
     list_per_page = 100
-    readonly_fields = ['sales_id']
+    date_hierarchy = 'date'
+
+
+@admin.register(WeatherRecord)
+class WeatherRecordAdmin(admin.ModelAdmin):
+    list_display = ['id', 'region', 'date', 'temperature', 'precipitation', 'humidity']
+    list_filter = ['region', 'date']
+    search_fields = ['region__name']
+    list_per_page = 100
+    date_hierarchy = 'date'
+
+
+@admin.register(LogisticsCost)
+class LogisticsCostAdmin(admin.ModelAdmin):
+    list_display = ['id', 'region_from', 'region_to', 'cost_per_kg', 'transport_type']
+    list_filter = ['transport_type', 'region_from', 'region_to']
+    search_fields = ['transport_type']
+    list_per_page = 50
+
+
+@admin.register(CurrencyRate)
+class CurrencyRateAdmin(admin.ModelAdmin):
+    list_display = ['id', 'currency', 'rate', 'date']
+    list_filter = ['currency', 'date']
+    search_fields = ['currency']
+    list_per_page = 100
+    date_hierarchy = 'date'
+
+
+# Регистрация ML метрик
+@admin.register(MLModelMetrics)
+class MLModelMetricsAdmin(admin.ModelAdmin):
+    list_display = ['id', 'algorithm', 'r2_test', 'rmse_test', 'mae_test', 'train_count', 'test_count', 'created_at']
+    list_filter = ['algorithm', 'created_at']
+    readonly_fields = ['created_at']
+    list_per_page = 50
+    
+    fieldsets = (
+        ('Основная информация', {
+            'fields': ('algorithm', 'created_at')
+        }),
+        ('Метрики обучения', {
+            'fields': ('rmse_train', 'rmse_test', 'mae_test', 'r2_test')
+        }),
+        ('Данные', {
+            'fields': ('train_count', 'test_count', 'feature_importances')
+        }),
+    )
 
